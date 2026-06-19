@@ -1,0 +1,1661 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Monthly Financial Planner – UAE & India</title>
+
+<!-- Google Identity Services for Drive OAuth (no backend needed) -->
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+
+<!--
+  ======================================================
+  MONTHLY FINANCIAL PLANNER  v2.0
+  Dual-currency (AED / INR) personal finance tracker
+  + Google Drive sync for cross-device access
+  ======================================================
+-->
+
+<style>
+/* =====================================================
+   DESIGN TOKENS & THEME
+   ===================================================== */
+:root {
+  --font-body:  'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono:  'JetBrains Mono', 'Fira Code', monospace;
+  --c-emi:      #EF4444; --c-emi-soft: #FEF2F2;
+  --c-rd:       #3B82F6; --c-rd-soft:  #EFF6FF;
+  --c-sav:      #22C55E; --c-sav-soft: #F0FDF4;
+  --c-exp:      #F97316; --c-exp-soft: #FFF7ED;
+  --c-aed:      #0070BA;
+  --c-inr:      #FF6B35;
+  --bg:         #F8F9FC;
+  --bg-card:    #FFFFFF;
+  --bg-sidebar: #1E293B;
+  --text-primary:   #111827;
+  --text-secondary: #6B7280;
+  --text-muted:     #9CA3AF;
+  --border:     #E5E7EB;
+  --border-soft:#F3F4F6;
+  --accent:     #6366F1;
+  --accent-soft:#EEF2FF;
+  --shadow-sm:  0 1px 3px rgba(0,0,0,.08);
+  --shadow-md:  0 4px 16px rgba(0,0,0,.10);
+  --shadow-lg:  0 8px 32px rgba(0,0,0,.14);
+  --radius:     12px; --radius-sm: 8px; --radius-xs: 4px;
+}
+[data-theme="dark"] {
+  --bg:#0F172A; --bg-card:#1E293B; --bg-sidebar:#0B1120;
+  --text-primary:#F1F5F9; --text-secondary:#94A3B8; --text-muted:#64748B;
+  --border:#334155; --border-soft:#1E293B;
+  --accent:#818CF8; --accent-soft:#1E1B4B;
+  --shadow-sm:0 1px 3px rgba(0,0,0,.4); --shadow-md:0 4px 16px rgba(0,0,0,.5); --shadow-lg:0 8px 32px rgba(0,0,0,.6);
+  --c-emi-soft:#450a0a; --c-rd-soft:#172554; --c-sav-soft:#052e16; --c-exp-soft:#431407;
+}
+
+/* =====================================================
+   RESET & BASE
+   ===================================================== */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{font-size:15px;scroll-behavior:smooth}
+body{font-family:var(--font-body);background:var(--bg);color:var(--text-primary);min-height:100vh;display:flex;flex-direction:column;transition:background .25s,color .25s}
+input,select,textarea,button{font-family:inherit;font-size:inherit}
+
+/* =====================================================
+   LAYOUT
+   ===================================================== */
+#app{display:flex;flex:1;min-height:100vh}
+.sidebar{width:240px;flex-shrink:0;background:var(--bg-sidebar);display:flex;flex-direction:column;position:fixed;top:0;left:0;bottom:0;z-index:100;transition:transform .3s;overflow-y:auto}
+.sidebar-logo{padding:20px 20px 12px;border-bottom:1px solid rgba(255,255,255,.07)}
+.sidebar-logo h1{font-size:.95rem;font-weight:700;color:#F1F5F9;line-height:1.3}
+.sidebar-logo p{font-size:.72rem;color:#64748B;margin-top:2px}
+.sidebar-nav{flex:1;padding:12px 10px}
+.nav-section-label{font-size:.65rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#475569;padding:10px 10px 4px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:var(--radius-sm);cursor:pointer;color:#94A3B8;font-size:.85rem;font-weight:500;transition:background .15s,color .15s;margin-bottom:2px}
+.nav-item:hover{background:rgba(255,255,255,.06);color:#CBD5E1}
+.nav-item.active{background:var(--accent);color:#fff}
+.nav-item .nav-icon{width:18px;text-align:center;opacity:.8}
+.sidebar-footer{padding:14px;border-top:1px solid rgba(255,255,255,.07);display:flex;flex-direction:column;gap:10px}
+.main-content{flex:1;margin-left:240px;display:flex;flex-direction:column;min-height:100vh}
+.topbar{position:sticky;top:0;z-index:50;background:var(--bg-card);border-bottom:1px solid var(--border);padding:10px 24px;display:flex;align-items:center;gap:12px;box-shadow:var(--shadow-sm)}
+.topbar-title{font-size:1rem;font-weight:700;flex:1}
+.page-body{flex:1;padding:24px;max-width:1400px;width:100%;margin:0 auto}
+
+/* =====================================================
+   PAGES
+   ===================================================== */
+.page{display:none}
+.page.active{display:block}
+
+/* =====================================================
+   GOOGLE DRIVE SYNC BAR
+   ===================================================== */
+.drive-bar{display:flex;align-items:center;gap:10px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 16px;margin-bottom:18px;flex-wrap:wrap;box-shadow:var(--shadow-sm)}
+.drive-status{display:flex;align-items:center;gap:8px;flex:1;min-width:160px}
+.drive-dot{width:9px;height:9px;border-radius:50%;background:var(--text-muted);flex-shrink:0;transition:background .3s}
+.drive-dot.connected{background:var(--c-sav);box-shadow:0 0 0 3px rgba(34,197,94,.2)}
+.drive-dot.syncing{background:var(--c-rd);animation:blink 1s infinite}
+.drive-dot.error{background:var(--c-emi)}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+.drive-label{font-size:.8rem;font-weight:600;color:var(--text-secondary)}
+.drive-sub{font-size:.7rem;color:var(--text-muted);white-space:nowrap}
+.drive-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+
+/* =====================================================
+   CARDS
+   ===================================================== */
+.card{background:var(--bg-card);border-radius:var(--radius);border:1px solid var(--border);box-shadow:var(--shadow-sm);padding:20px;transition:background .25s,border-color .25s}
+.card-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.card-title{font-size:.9rem;font-weight:700;color:var(--text-primary)}
+.card-subtitle{font-size:.75rem;color:var(--text-secondary);margin-top:2px}
+
+/* =====================================================
+   STAT CARDS
+   ===================================================== */
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;margin-bottom:20px}
+.stat-card{background:var(--bg-card);border-radius:var(--radius);border:1px solid var(--border);padding:18px;display:flex;flex-direction:column;gap:8px;transition:background .25s}
+.stat-card .label{font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--text-secondary)}
+.stat-card .amount{font-size:1.45rem;font-weight:800;font-family:var(--font-mono);letter-spacing:-.02em;line-height:1}
+.stat-card .sub{font-size:.72rem;color:var(--text-muted)}
+.stat-card.aed .amount{color:var(--c-aed)}
+.stat-card.inr .amount{color:var(--c-inr)}
+.stat-card.alert .amount{color:var(--c-emi)}
+.stat-card.ok .amount{color:var(--c-sav)}
+
+/* =====================================================
+   CALENDAR
+   ===================================================== */
+.calendar-nav{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+.month-label{font-size:1.1rem;font-weight:800;flex:1;min-width:140px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.cal-day-label{text-align:center;font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);padding:6px 0}
+.cal-day{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-sm);min-height:72px;padding:6px;cursor:pointer;transition:background .15s,border-color .15s;position:relative;overflow:hidden}
+.cal-day:hover{border-color:var(--accent);background:var(--accent-soft)}
+.cal-day.other-month{opacity:.35;pointer-events:none}
+.cal-day.today{border-color:var(--accent);border-width:2px}
+.cal-day-num{font-size:.78rem;font-weight:700;color:var(--text-secondary)}
+.cal-day.today .cal-day-num{color:var(--accent)}
+.cal-event{font-size:.62rem;font-weight:600;padding:2px 5px;border-radius:3px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.cal-event.cat-emi{background:var(--c-emi-soft);color:var(--c-emi)}
+.cal-event.cat-rd{background:var(--c-rd-soft);color:var(--c-rd)}
+.cal-event.cat-sav{background:var(--c-sav-soft);color:var(--c-sav)}
+.cal-event.cat-exp{background:var(--c-exp-soft);color:var(--c-exp)}
+.cal-more{font-size:.6rem;color:var(--text-muted);margin-top:2px;font-weight:600}
+
+/* =====================================================
+   TRANSACTION LIST
+   ===================================================== */
+.tx-list{display:flex;flex-direction:column;gap:8px}
+.tx-item{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--bg-card);cursor:pointer;transition:background .15s,box-shadow .15s}
+.tx-item:hover{box-shadow:var(--shadow-md)}
+.tx-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.tx-dot.cat-emi{background:var(--c-emi)} .tx-dot.cat-rd{background:var(--c-rd)}
+.tx-dot.cat-sav{background:var(--c-sav)} .tx-dot.cat-exp{background:var(--c-exp)}
+.tx-info{flex:1;min-width:0}
+.tx-title{font-size:.85rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tx-meta{font-size:.72rem;color:var(--text-secondary);margin-top:2px}
+.tx-right{text-align:right;flex-shrink:0}
+.tx-amount{font-size:.9rem;font-weight:800;font-family:var(--font-mono)}
+.tx-amount.cur-aed{color:var(--c-aed)} .tx-amount.cur-inr{color:var(--c-inr)}
+.tx-due{font-size:.7rem;color:var(--text-muted);margin-top:2px}
+.tx-due.overdue{color:var(--c-emi);font-weight:700}
+.tx-due.soon{color:var(--c-exp);font-weight:700}
+
+/* =====================================================
+   BADGES & BUTTONS
+   ===================================================== */
+.badge{display:inline-flex;align-items:center;font-size:.67rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:3px 7px;border-radius:20px}
+.badge.cat-emi{background:var(--c-emi-soft);color:var(--c-emi)}
+.badge.cat-rd{background:var(--c-rd-soft);color:var(--c-rd)}
+.badge.cat-sav{background:var(--c-sav-soft);color:var(--c-sav)}
+.badge.cat-exp{background:var(--c-exp-soft);color:var(--c-exp)}
+
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:var(--radius-sm);font-size:.82rem;font-weight:600;border:none;cursor:pointer;transition:opacity .15s,transform .1s;white-space:nowrap}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn-primary{background:var(--accent);color:#fff;box-shadow:0 2px 8px rgba(99,102,241,.35)}
+.btn-primary:hover{opacity:.9}
+.btn-secondary{background:var(--bg-card);color:var(--text-primary);border:1px solid var(--border)}
+.btn-secondary:hover{background:var(--border-soft)}
+.btn-danger{background:var(--c-emi);color:#fff}
+.btn-danger:hover{opacity:.9}
+.btn-google{background:#fff;color:#3c4043;border:1px solid #dadce0;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.btn-google:hover{background:#f8f9fa;box-shadow:0 2px 6px rgba(0,0,0,.16)}
+.btn-icon{padding:6px;border-radius:var(--radius-xs);background:transparent;border:1px solid var(--border);color:var(--text-secondary);cursor:pointer;font-size:.85rem;display:inline-flex;align-items:center;transition:background .15s,color .15s}
+.btn-icon:hover{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.btn-sm{padding:5px 10px;font-size:.75rem}
+
+/* =====================================================
+   FORMS
+   ===================================================== */
+.form-group{margin-bottom:14px}
+.form-label{display:block;font-size:.78rem;font-weight:600;color:var(--text-secondary);margin-bottom:5px}
+.form-control{width:100%;padding:9px 12px;background:var(--bg);border:1.5px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:.85rem;transition:border-color .15s,background .25s;outline:none}
+.form-control:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(99,102,241,.12)}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.form-hint{font-size:.7rem;color:var(--text-muted);margin-top:4px}
+
+/* =====================================================
+   MODAL
+   ===================================================== */
+.modal-backdrop{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:500;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(2px)}
+.modal-backdrop.open{display:flex}
+.modal{background:var(--bg-card);border-radius:var(--radius);width:100%;max-width:520px;max-height:90vh;overflow-y:auto;box-shadow:var(--shadow-lg);animation:modalIn .2s ease}
+@keyframes modalIn{from{transform:translateY(12px) scale(.97);opacity:0}to{transform:none;opacity:1}}
+.modal-header{padding:18px 20px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--bg-card);z-index:1}
+.modal-title{font-size:.95rem;font-weight:800}
+.modal-body{padding:18px 20px}
+.modal-footer{padding:14px 20px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end}
+
+/* =====================================================
+   PROGRESS
+   ===================================================== */
+.progress-wrap{background:var(--border-soft);border-radius:99px;height:8px;overflow:hidden;margin-top:6px}
+.progress-bar{height:100%;border-radius:99px;transition:width .5s ease}
+
+/* =====================================================
+   TABS / SEARCH
+   ===================================================== */
+.tabs{display:flex;gap:2px;background:var(--border-soft);padding:3px;border-radius:var(--radius-sm);margin-bottom:16px;overflow-x:auto}
+.tab{flex:1;min-width:fit-content;padding:7px 14px;border-radius:6px;font-size:.8rem;font-weight:600;cursor:pointer;border:none;background:transparent;color:var(--text-secondary);transition:background .15s,color .15s;white-space:nowrap}
+.tab.active{background:var(--bg-card);color:var(--text-primary);box-shadow:var(--shadow-sm)}
+.search-bar{display:flex;align-items:center;gap:8px;background:var(--bg);border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:8px 12px;transition:border-color .15s}
+.search-bar:focus-within{border-color:var(--accent)}
+.search-bar input{flex:1;border:none;background:transparent;outline:none;color:var(--text-primary);font-size:.85rem}
+
+/* =====================================================
+   REPORTS
+   ===================================================== */
+.report-bar-group{margin-bottom:14px}
+.report-bar-label{display:flex;justify-content:space-between;font-size:.78rem;font-weight:600;margin-bottom:5px}
+
+/* =====================================================
+   TOGGLE / TOAST / SCROLLBAR
+   ===================================================== */
+.toggle-switch{position:relative;width:40px;height:22px;flex-shrink:0}
+.toggle-switch input{opacity:0;width:0;height:0}
+.toggle-track{position:absolute;cursor:pointer;inset:0;background:#475569;border-radius:99px;transition:background .2s}
+.toggle-track::before{content:'';position:absolute;width:16px;height:16px;left:3px;top:3px;background:white;border-radius:50%;transition:transform .2s}
+.toggle-switch input:checked + .toggle-track{background:var(--accent)}
+.toggle-switch input:checked + .toggle-track::before{transform:translateX(18px)}
+#toast-container{position:fixed;bottom:20px;right:20px;z-index:9999;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.toast{background:var(--bg-sidebar);color:#F1F5F9;padding:10px 16px;border-radius:var(--radius-sm);font-size:.82rem;font-weight:600;box-shadow:var(--shadow-lg);animation:toastIn .25s ease;pointer-events:all;border-left:3px solid var(--accent)}
+.toast.success{border-color:var(--c-sav)}
+.toast.error{border-color:var(--c-emi)}
+@keyframes toastIn{from{transform:translateX(20px);opacity:0}to{transform:none;opacity:1}}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:99px}
+
+/* =====================================================
+   MISC UTILITIES
+   ===================================================== */
+.flex{display:flex}.flex-col{flex-direction:column}.items-center{align-items:center}
+.justify-between{justify-content:space-between}.gap-8{gap:8px}.gap-12{gap:12px}
+.mt-4{margin-top:4px}.mt-8{margin-top:8px}.mt-16{margin-top:16px}.mt-20{margin-top:20px}
+.mb-16{margin-bottom:16px}.text-sm{font-size:.78rem}.text-muted{color:var(--text-muted)}
+.text-secondary{color:var(--text-secondary)}.font-bold{font-weight:700}
+.font-mono{font-family:var(--font-mono)}.w-full{width:100%}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+.empty-state{text-align:center;padding:40px 20px;color:var(--text-muted)}
+.empty-state .icon{font-size:2.5rem;margin-bottom:10px}
+.empty-state p{font-size:.85rem}
+
+/* =====================================================
+   DRIVE SETUP CARD
+   ===================================================== */
+.setup-card{background:linear-gradient(135deg,#EEF2FF 0%,#F0FDF4 100%);border:1.5px solid #C7D2FE;border-radius:var(--radius);padding:24px;text-align:center}
+[data-theme="dark"] .setup-card{background:linear-gradient(135deg,#1E1B4B 0%,#052e16 100%);border-color:#3730A3}
+.setup-card .icon{font-size:2.8rem;margin-bottom:12px}
+.setup-card h2{font-size:1rem;font-weight:800;margin-bottom:6px}
+.setup-card p{font-size:.82rem;color:var(--text-secondary);margin-bottom:16px;max-width:380px;margin-left:auto;margin-right:auto;line-height:1.6}
+.step-list{list-style:none;text-align:left;max-width:340px;margin:0 auto 20px;display:flex;flex-direction:column;gap:8px}
+.step-list li{display:flex;align-items:flex-start;gap:10px;font-size:.8rem;color:var(--text-secondary)}
+.step-num{width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-size:.7rem;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px}
+
+/* =====================================================
+   RESPONSIVE
+   ===================================================== */
+.hamburger{display:none;background:none;border:none;cursor:pointer;font-size:1.3rem;color:var(--text-primary);padding:4px}
+.sidebar-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99}
+@media(max-width:768px){
+  .sidebar{transform:translateX(-100%)}
+  .sidebar.open{transform:translateX(0)}
+  .sidebar-overlay.open{display:block}
+  .main-content{margin-left:0}
+  .hamburger{display:flex}
+  .page-body{padding:14px}
+  .form-row{grid-template-columns:1fr}
+  .cal-day{min-height:54px}
+  .stats-grid{grid-template-columns:1fr 1fr}
+  .drive-bar{flex-direction:column;align-items:flex-start}
+}
+@media(max-width:420px){
+  .stats-grid{grid-template-columns:1fr}
+  .cal-day{min-height:44px;padding:4px}
+  .cal-event{display:none}
+  .grid-2,.grid-3{grid-template-columns:1fr}
+}
+@media print{
+  .sidebar,.topbar,.no-print,.btn,.modal-backdrop,.drive-bar{display:none!important}
+  .main-content{margin-left:0!important}
+  .page{display:block!important}
+  body{background:white;color:black}
+  .card{border:1px solid #ddd;break-inside:avoid}
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ===== SIDEBAR ===== -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+      <h1>💰 Monthly Financial<br>Planner</h1>
+      <p>AED &amp; INR Tracker</p>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Main</div>
+      <div class="nav-item active" data-page="dashboard" onclick="navigate('dashboard')"><span class="nav-icon">📊</span> Dashboard</div>
+      <div class="nav-item" data-page="calendar" onclick="navigate('calendar')"><span class="nav-icon">📅</span> Calendar</div>
+      <div class="nav-item" data-page="payments" onclick="navigate('payments')"><span class="nav-icon">💳</span> Payments</div>
+      <div class="nav-item" data-page="savings" onclick="navigate('savings')"><span class="nav-icon">🏦</span> Savings Goals</div>
+      <div class="nav-section-label">Insights</div>
+      <div class="nav-item" data-page="reports" onclick="navigate('reports')"><span class="nav-icon">📈</span> Reports</div>
+      <div class="nav-item" data-page="search" onclick="navigate('search')"><span class="nav-icon">🔍</span> Search</div>
+      <div class="nav-section-label">Data</div>
+      <div class="nav-item" data-page="sync" onclick="navigate('sync')"><span class="nav-icon">☁️</span> Google Drive Sync</div>
+      <div class="nav-item" data-page="backup" onclick="navigate('backup')"><span class="nav-icon">💾</span> Backup &amp; Restore</div>
+    </nav>
+    <div class="sidebar-footer">
+      <!-- Drive status mini indicator -->
+      <div id="sidebarDriveStatus" style="display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.07);margin-bottom:4px;width:100%">
+        <span class="drive-dot" id="sidebarDot"></span>
+        <span style="font-size:.72rem;color:#64748B" id="sidebarDriveLabel">Drive: Not connected</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;width:100%">
+        <label class="toggle-switch" title="Dark mode">
+          <input type="checkbox" id="darkToggle" onchange="toggleTheme(this.checked)">
+          <span class="toggle-track"></span>
+        </label>
+        <span style="color:#94A3B8;font-size:.78rem">Dark Mode</span>
+      </div>
+    </div>
+  </aside>
+
+  <div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+
+  <!-- ===== MAIN ===== -->
+  <div class="main-content">
+    <header class="topbar">
+      <button class="hamburger" onclick="toggleSidebar()">☰</button>
+      <div class="topbar-title" id="topbarTitle">Dashboard</div>
+      <div class="flex gap-8 no-print" id="topbarActions">
+        <button class="btn btn-secondary btn-sm" id="driveSyncBtn" onclick="driveSyncNow()" style="display:none" title="Sync with Google Drive">☁️ Sync</button>
+        <button class="btn btn-primary btn-sm" onclick="openAddModal()">+ Add Entry</button>
+        <button class="btn btn-secondary btn-sm" onclick="window.print()">🖨️</button>
+      </div>
+    </header>
+
+    <main class="page-body">
+
+      <!-- ============================
+           DRIVE STATUS BAR (shown on all pages when connected)
+           ============================ -->
+      <div class="drive-bar" id="driveBar" style="display:none">
+        <div class="drive-status">
+          <span class="drive-dot connected" id="driveBarDot"></span>
+          <div>
+            <div class="drive-label" id="driveBarLabel">Connected to Google Drive</div>
+            <div class="drive-sub" id="driveBarSub"></div>
+          </div>
+        </div>
+        <div class="drive-actions">
+          <button class="btn btn-secondary btn-sm" onclick="driveSyncNow()" id="driveSyncNowBtn">☁️ Sync Now</button>
+          <button class="btn btn-secondary btn-sm" onclick="driveLoadFromDrive()">📥 Load from Drive</button>
+          <button class="btn btn-danger btn-sm" onclick="driveSignOut()">Sign Out</button>
+        </div>
+      </div>
+
+      <!-- ============================
+           PAGE: DASHBOARD
+           ============================ -->
+      <div class="page active" id="page-dashboard">
+        <div class="flex items-center gap-12 mb-16">
+          <button class="btn-icon" onclick="changeMonth(-1)">‹</button>
+          <span class="month-label" id="dashMonthLabel"></span>
+          <button class="btn-icon" onclick="changeMonth(1)">›</button>
+          <select class="form-control" style="max-width:90px;padding:6px 10px" id="jumpYear" onchange="jumpToYear()"></select>
+        </div>
+        <div class="stats-grid" id="statsGrid"></div>
+        <div class="grid-2 mt-16">
+          <div class="card">
+            <div class="card-header">
+              <div><div class="card-title">Upcoming (7 days)</div><div class="card-subtitle">Payments due soon</div></div>
+              <span id="upcomingCount" class="badge cat-exp">0</span>
+            </div>
+            <div id="upcomingList" class="tx-list"></div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <div><div class="card-title">Overdue</div><div class="card-subtitle">Past due date this month</div></div>
+              <span id="overdueCount" class="badge cat-emi">0</span>
+            </div>
+            <div id="overdueList" class="tx-list"></div>
+          </div>
+        </div>
+        <div class="card mt-20">
+          <div class="card-header">
+            <div class="card-title">This Month's Entries</div>
+            <div class="flex gap-8">
+              <select class="form-control" style="max-width:130px;padding:5px 8px;font-size:.78rem" id="dashFilterCat" onchange="renderDashboard()">
+                <option value="">All Categories</option>
+                <option value="emi">EMI</option><option value="rd">RD</option>
+                <option value="savings">Savings</option><option value="expense">Expense</option>
+              </select>
+              <select class="form-control" style="max-width:100px;padding:5px 8px;font-size:.78rem" id="dashFilterCur" onchange="renderDashboard()">
+                <option value="">All</option><option value="AED">AED</option><option value="INR">INR</option>
+              </select>
+            </div>
+          </div>
+          <div id="monthTxList" class="tx-list"></div>
+        </div>
+      </div>
+
+      <!-- ============================
+           PAGE: CALENDAR
+           ============================ -->
+      <div class="page" id="page-calendar">
+        <div class="flex items-center gap-12 mb-16">
+          <button class="btn-icon" onclick="calChangeMonth(-1)">‹</button>
+          <span class="month-label" id="calMonthLabel"></span>
+          <button class="btn-icon" onclick="calChangeMonth(1)">›</button>
+          <select class="form-control" style="max-width:90px;padding:6px 10px" id="calJumpYear" onchange="calJumpToYear()"></select>
+        </div>
+        <div class="card">
+          <div class="cal-grid" id="calGrid"></div>
+        </div>
+        <div class="flex gap-12 mt-16 flex-wrap">
+          <span class="badge cat-emi">EMI</span>
+          <span class="badge cat-rd">Recurring Deposit</span>
+          <span class="badge cat-sav">Savings</span>
+          <span class="badge cat-exp">Expense</span>
+        </div>
+      </div>
+
+      <!-- ============================
+           PAGE: PAYMENTS
+           ============================ -->
+      <div class="page" id="page-payments">
+        <div class="tabs">
+          <button class="tab active" onclick="setPayTab('all',this)">All</button>
+          <button class="tab" onclick="setPayTab('emi',this)">EMI</button>
+          <button class="tab" onclick="setPayTab('rd',this)">RD</button>
+          <button class="tab" onclick="setPayTab('expense',this)">Expenses</button>
+        </div>
+        <div class="flex gap-8 mb-16 flex-wrap">
+          <div class="search-bar" style="flex:1;min-width:200px">
+            <span>🔍</span>
+            <input type="text" id="paySearchInput" placeholder="Search payments…" oninput="renderPayments()">
+          </div>
+          <select class="form-control" style="max-width:100px" id="payCurFilter" onchange="renderPayments()">
+            <option value="">All</option><option value="AED">AED</option><option value="INR">INR</option>
+          </select>
+        </div>
+        <div id="paymentsList" class="tx-list"></div>
+      </div>
+
+      <!-- ============================
+           PAGE: SAVINGS
+           ============================ -->
+      <div class="page" id="page-savings">
+        <div class="grid-2 mb-16" id="savingsSummary"></div>
+        <div id="savingsList"></div>
+      </div>
+
+      <!-- ============================
+           PAGE: REPORTS
+           ============================ -->
+      <div class="page" id="page-reports">
+        <div class="tabs">
+          <button class="tab active" onclick="setReportTab('monthly',this)">Monthly</button>
+          <button class="tab" onclick="setReportTab('yearly',this)">Yearly</button>
+          <button class="tab" onclick="setReportTab('category',this)">By Category</button>
+          <button class="tab" onclick="setReportTab('currency',this)">By Currency</button>
+        </div>
+        <div id="reportContent"></div>
+      </div>
+
+      <!-- ============================
+           PAGE: SEARCH
+           ============================ -->
+      <div class="page" id="page-search">
+        <div class="card mb-16">
+          <div class="card-title mb-16">Search &amp; Filter</div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Keyword</label>
+              <input class="form-control" id="searchKeyword" placeholder="Title, notes…" oninput="runSearch()">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Category</label>
+              <select class="form-control" id="searchCat" onchange="runSearch()">
+                <option value="">All</option><option value="emi">EMI</option>
+                <option value="rd">RD</option><option value="savings">Savings</option><option value="expense">Expense</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Currency</label>
+              <select class="form-control" id="searchCur" onchange="runSearch()">
+                <option value="">All</option><option value="AED">AED</option><option value="INR">INR</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Recurring</label>
+              <select class="form-control" id="searchRecur" onchange="runSearch()">
+                <option value="">All</option><option value="monthly">Monthly</option>
+                <option value="quarterly">Quarterly</option><option value="yearly">Yearly</option><option value="once">One-time</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div id="searchResults" class="tx-list"></div>
+      </div>
+
+      <!-- ============================
+           PAGE: GOOGLE DRIVE SYNC
+           ============================ -->
+      <div class="page" id="page-sync">
+        <div id="syncPageContent"></div>
+      </div>
+
+      <!-- ============================
+           PAGE: BACKUP
+           ============================ -->
+      <div class="page" id="page-backup">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title mb-16">📤 Export Data</div>
+            <p class="text-sm text-secondary mb-16">Download all your financial entries as a JSON backup file.</p>
+            <button class="btn btn-primary w-full" onclick="exportData()">Download JSON Backup</button>
+          </div>
+          <div class="card">
+            <div class="card-title mb-16">📥 Import Data</div>
+            <p class="text-sm text-secondary mb-16">Restore from a previously exported JSON file. Existing data will be replaced.</p>
+            <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(event)">
+            <button class="btn btn-secondary w-full" onclick="document.getElementById('importFile').click()">Choose JSON File</button>
+          </div>
+        </div>
+        <div class="card mt-20">
+          <div class="card-title mb-16">⚠️ Danger Zone</div>
+          <p class="text-sm text-secondary mb-16">Permanently delete all data. This cannot be undone.</p>
+          <button class="btn btn-danger" onclick="clearAllData()">Clear All Data</button>
+        </div>
+        <div class="card mt-20">
+          <div class="card-title mb-16">ℹ️ Storage Info</div>
+          <div id="storageInfo" class="text-sm text-secondary"></div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<!-- ===== ADD/EDIT MODAL ===== -->
+<div class="modal-backdrop" id="entryModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="modalTitle">Add Entry</div>
+      <button class="btn-icon" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="editId">
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Title *</label>
+          <input class="form-control" id="fTitle" placeholder="e.g. Car EMI, SBI RD…">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Category *</label>
+          <select class="form-control" id="fCat">
+            <option value="emi">EMI</option>
+            <option value="rd">Recurring Deposit (RD)</option>
+            <option value="savings">Savings Goal</option>
+            <option value="expense">Other Expense</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Amount *</label>
+          <input class="form-control" id="fAmount" type="number" min="0" step="0.01" placeholder="0.00">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Currency *</label>
+          <select class="form-control" id="fCurrency">
+            <option value="AED">AED (Dirham)</option>
+            <option value="INR">INR (Rupee)</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Due Day of Month *</label>
+          <input class="form-control" id="fDueDay" type="number" min="1" max="31" placeholder="e.g. 5">
+          <div class="form-hint">Day of month (1–31)</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Start Month *</label>
+          <input class="form-control" id="fStartDate" type="month">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Recurring</label>
+          <select class="form-control" id="fRecurring">
+            <option value="monthly">Monthly</option>
+            <option value="quarterly">Quarterly</option>
+            <option value="yearly">Yearly</option>
+            <option value="once">One-time</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">End Date (optional)</label>
+          <input class="form-control" id="fEndDate" type="month">
+        </div>
+      </div>
+      <div id="savingsFields" style="display:none">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Goal Target Amount</label>
+            <input class="form-control" id="fGoalTarget" type="number" min="0" step="0.01" placeholder="Target amount">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Current Saved</label>
+            <input class="form-control" id="fGoalSaved" type="number" min="0" step="0.01" placeholder="Amount saved so far">
+          </div>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Notes (optional)</label>
+        <textarea class="form-control" id="fNotes" rows="2" placeholder="Bank name, account no, remarks…"></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-danger btn-sm" id="deleteBtnModal" onclick="deleteEntry()" style="margin-right:auto;display:none">Delete</button>
+      <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveEntry()">Save Entry</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== DAY DETAIL MODAL ===== -->
+<div class="modal-backdrop" id="dayModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="dayModalTitle">Entries</div>
+      <button class="btn-icon" onclick="closeDayModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="dayModalContent" class="tx-list"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="closeDayModal();openAddModal()">+ Add Entry</button>
+      <button class="btn btn-secondary" onclick="closeDayModal()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== GOOGLE DRIVE OAUTH SETUP MODAL ===== -->
+<div class="modal-backdrop" id="driveSetupModal">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-header">
+      <div class="modal-title">☁️ Connect Google Drive</div>
+      <button class="btn-icon" onclick="closeDriveSetupModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="text-align:center;padding:10px 0 20px">
+        <div style="font-size:3rem;margin-bottom:12px">🔗</div>
+        <p style="font-size:.85rem;color:var(--text-secondary);line-height:1.7;margin-bottom:20px">
+          Sign in with Google to save your data to <strong>Google Drive</strong>.<br>
+          A file named <code style="background:var(--border-soft);padding:2px 5px;border-radius:4px">finance-planner-data.json</code> will be created in your Drive.<br><br>
+          Your data stays in <strong>your own Google account</strong> — this app never sees your password.
+        </p>
+        <button class="btn btn-google" onclick="driveSignIn()" style="margin:0 auto;padding:10px 24px;font-size:.88rem;font-weight:600">
+          <img src="https://www.google.com/favicon.ico" width="16" height="16" style="border-radius:2px"> &nbsp;Sign in with Google
+        </button>
+        <p style="font-size:.7rem;color:var(--text-muted);margin-top:14px">
+          Permissions requested: read &amp; write files created by this app only.<br>
+          We do NOT access any other files in your Drive.
+        </p>
+      </div>
+      <!-- Client ID input for first-time setup -->
+      <div style="border-top:1px solid var(--border);padding-top:16px;margin-top:4px">
+        <div class="form-group">
+          <label class="form-label">Google OAuth Client ID
+            <a href="https://console.cloud.google.com/" target="_blank" style="color:var(--accent);font-size:.7rem;margin-left:6px">Get one free →</a>
+          </label>
+          <input class="form-control" id="clientIdInput" placeholder="Paste your OAuth Client ID here…" style="font-size:.78rem">
+          <div class="form-hint">Required once. Stored only in your browser. <a href="#" onclick="showClientIdHelp();return false" style="color:var(--accent)">How to get it?</a></div>
+        </div>
+        <button class="btn btn-primary w-full" onclick="saveDriveClientId()">Save &amp; Connect</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== CLIENT ID HELP MODAL ===== -->
+<div class="modal-backdrop" id="clientIdHelpModal">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-header">
+      <div class="modal-title">How to get a Google OAuth Client ID</div>
+      <button class="btn-icon" onclick="document.getElementById('clientIdHelpModal').classList.remove('open')">✕</button>
+    </div>
+    <div class="modal-body">
+      <ol style="padding-left:20px;line-height:2;font-size:.84rem;color:var(--text-secondary)">
+        <li>Go to <a href="https://console.cloud.google.com/" target="_blank" style="color:var(--accent)">console.cloud.google.com</a></li>
+        <li>Create a new project (e.g. <em>Finance Planner</em>)</li>
+        <li>Go to <strong>APIs &amp; Services → Library</strong> → enable <strong>Google Drive API</strong></li>
+        <li>Go to <strong>APIs &amp; Services → OAuth consent screen</strong> → choose <strong>External</strong> → fill App name → Save</li>
+        <li>Go to <strong>APIs &amp; Services → Credentials → Create Credentials → OAuth client ID</strong></li>
+        <li>Choose <strong>Web application</strong></li>
+        <li>Under <strong>Authorised JavaScript origins</strong> add your site URL<br>
+          <code style="background:var(--border-soft);padding:2px 6px;border-radius:4px;font-size:.78rem">https://yourusername.github.io</code> (or localhost for testing)</li>
+        <li>Click <strong>Create</strong> — copy the <strong>Client ID</strong> (ends in <code>.apps.googleusercontent.com</code>)</li>
+        <li>Paste it back into the app and click <strong>Save &amp; Connect</strong></li>
+      </ol>
+      <div style="background:var(--accent-soft);border-radius:var(--radius-sm);padding:12px;margin-top:16px;font-size:.78rem;color:var(--text-secondary)">
+        💡 <strong>Tip:</strong> This is a one-time setup. The Client ID is free and stays in your browser only.
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="document.getElementById('clientIdHelpModal').classList.remove('open')">Got it</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<!-- ====================================================
+     JAVASCRIPT
+     ==================================================== -->
+<script>
+/* =====================================================
+   CONSTANTS & STATE
+   ===================================================== */
+const STORAGE_KEY   = 'mfp_entries_v1';
+const THEME_KEY     = 'mfp_theme';
+const DRIVE_TOKEN_KEY  = 'mfp_drive_token';
+const DRIVE_CLIENT_KEY = 'mfp_drive_client_id';
+const DRIVE_FILE_KEY   = 'mfp_drive_file_id';
+const DRIVE_SYNC_KEY   = 'mfp_drive_last_sync';
+const DRIVE_USER_KEY   = 'mfp_drive_user';
+const DRIVE_FILENAME   = 'finance-planner-data.json';
+
+const CAT_CONFIG = {
+  emi:     { label:'EMI',     cssClass:'cat-emi'  },
+  rd:      { label:'RD',      cssClass:'cat-rd'   },
+  savings: { label:'Savings', cssClass:'cat-sav'  },
+  expense: { label:'Expense', cssClass:'cat-exp'  }
+};
+
+let entries            = [];
+let currentViewYear    = new Date().getFullYear();
+let currentViewMonth   = new Date().getMonth();
+let calYear            = currentViewYear;
+let calMonth           = currentViewMonth;
+let currentPayTab      = 'all';
+let currentReportTab   = 'monthly';
+
+// Drive state
+let driveAccessToken   = null;
+let driveFileId        = null;
+let driveUser          = null;
+let driveClientId      = null;
+let tokenClient        = null;
+
+/* =====================================================
+   LOCAL STORAGE
+   ===================================================== */
+function loadData() {
+  try { entries = JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+  catch(e) { entries = []; }
+}
+function saveData() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+}
+
+/* =====================================================
+   HELPERS
+   ===================================================== */
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+
+function getEntryMonths(entry) {
+  const months = [];
+  const [sy,sm] = entry.startDate.split('-').map(Number);
+  const start = new Date(sy, sm-1, 1);
+  const end   = entry.endDate
+    ? (() => { const [ey,em] = entry.endDate.split('-').map(Number); return new Date(ey,em-1,1); })()
+    : new Date(2099,11,1);
+  const recur = entry.recurring;
+  let cur = new Date(start);
+  while (cur <= end) {
+    months.push({ year:cur.getFullYear(), month:cur.getMonth() });
+    if (recur==='once') break;
+    if (recur==='monthly')    cur.setMonth(cur.getMonth()+1);
+    else if (recur==='quarterly') cur.setMonth(cur.getMonth()+3);
+    else if (recur==='yearly') cur.setFullYear(cur.getFullYear()+1);
+    else break;
+  }
+  return months;
+}
+
+function getEntriesForMonth(year, month) {
+  return entries.filter(e => getEntryMonths(e).some(m => m.year===year && m.month===month));
+}
+
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const SHORT_MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+function fmtAmount(a, c) {
+  const n = parseFloat(a)||0;
+  return c==='AED' ? 'AED '+n.toLocaleString('en-AE',{minimumFractionDigits:2,maximumFractionDigits:2})
+                   : '₹'+n.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+function fmtShort(a, c) {
+  const n = parseFloat(a)||0;
+  return c==='AED' ? 'AED '+n.toLocaleString('en-AE',{maximumFractionDigits:0})
+                   : '₹'+n.toLocaleString('en-IN',{maximumFractionDigits:0});
+}
+function dayLabel(y,m,d) { return new Date(y,m,d).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}); }
+function daysUntil(y,m,d) {
+  const t=new Date(); t.setHours(0,0,0,0);
+  return Math.round((new Date(y,m,d)-t)/86400000);
+}
+function escHtml(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function capitalize(s) { return s ? s[0].toUpperCase()+s.slice(1) : ''; }
+
+/* =====================================================
+   NAVIGATION
+   ===================================================== */
+const PAGE_TITLES = { dashboard:'Dashboard', calendar:'Calendar', payments:'Payments', savings:'Savings Goals', reports:'Reports', search:'Search & Filter', sync:'Google Drive Sync', backup:'Backup & Restore' };
+
+function navigate(page) {
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('page-'+page).classList.add('active');
+  document.querySelector(`[data-page="${page}"]`).classList.add('active');
+  document.getElementById('topbarTitle').textContent = PAGE_TITLES[page]||page;
+  closeSidebar();
+  if (page==='dashboard') renderDashboard();
+  else if (page==='calendar') renderCalendar();
+  else if (page==='payments') renderPayments();
+  else if (page==='savings') renderSavings();
+  else if (page==='reports') renderReports();
+  else if (page==='search') runSearch();
+  else if (page==='sync') renderSyncPage();
+  else if (page==='backup') renderBackup();
+}
+
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('sidebarOverlay').classList.toggle('open');
+}
+function closeSidebar() {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('sidebarOverlay').classList.remove('open');
+}
+
+/* =====================================================
+   THEME
+   ===================================================== */
+function toggleTheme(dark) {
+  document.documentElement.setAttribute('data-theme', dark?'dark':'light');
+  localStorage.setItem(THEME_KEY, dark?'dark':'light');
+}
+
+/* =====================================================
+   MONTH NAV
+   ===================================================== */
+function changeMonth(d) {
+  currentViewMonth+=d;
+  if(currentViewMonth>11){currentViewMonth=0;currentViewYear++;}
+  if(currentViewMonth<0){currentViewMonth=11;currentViewYear--;}
+  renderDashboard();
+}
+function jumpToYear() { currentViewYear=parseInt(document.getElementById('jumpYear').value); renderDashboard(); }
+function calChangeMonth(d) {
+  calMonth+=d;
+  if(calMonth>11){calMonth=0;calYear++;}
+  if(calMonth<0){calMonth=11;calYear--;}
+  renderCalendar();
+}
+function calJumpToYear() { calYear=parseInt(document.getElementById('calJumpYear').value); renderCalendar(); }
+function populateYearSelect(id,cur) {
+  const el=document.getElementById(id); if(!el) return;
+  el.innerHTML='';
+  for(let y=2020;y<=2035;y++) el.innerHTML+=`<option value="${y}"${y===cur?' selected':''}>${y}</option>`;
+}
+
+/* =====================================================
+   DASHBOARD
+   ===================================================== */
+function renderDashboard() {
+  const y=currentViewYear, m=currentViewMonth;
+  populateYearSelect('jumpYear',y);
+  document.getElementById('dashMonthLabel').textContent=MONTHS[m]+' '+y;
+  const mes=getEntriesForMonth(y,m);
+  const catF=document.getElementById('dashFilterCat').value;
+  const curF=document.getElementById('dashFilterCur').value;
+  let aed=0,inr=0,yaed=0,yinr=0;
+  mes.forEach(e=>{ if(e.currency==='AED') aed+=parseFloat(e.amount)||0; else inr+=parseFloat(e.amount)||0; });
+  for(let mm=0;mm<12;mm++) getEntriesForMonth(y,mm).forEach(e=>{ if(e.currency==='AED') yaed+=parseFloat(e.amount)||0; else yinr+=parseFloat(e.amount)||0; });
+  const upcoming=mes.filter(e=>{ const d=daysUntil(y,m,e.dueDay); return d>=0&&d<=7; });
+  const overdue=mes.filter(e=>daysUntil(y,m,e.dueDay)<0);
+  document.getElementById('statsGrid').innerHTML=`
+    <div class="stat-card aed"><div class="label">Month AED Total</div><div class="amount">${fmtShort(aed,'AED')}</div><div class="sub">${MONTHS[m]} ${y}</div></div>
+    <div class="stat-card inr"><div class="label">Month INR Total</div><div class="amount">${fmtShort(inr,'INR')}</div><div class="sub">${MONTHS[m]} ${y}</div></div>
+    <div class="stat-card"><div class="label">Year AED Total</div><div class="amount" style="color:#8B5CF6">${fmtShort(yaed,'AED')}</div><div class="sub">All of ${y}</div></div>
+    <div class="stat-card"><div class="label">Year INR Total</div><div class="amount" style="color:#EC4899">${fmtShort(yinr,'INR')}</div><div class="sub">All of ${y}</div></div>
+    <div class="stat-card ${upcoming.length?'alert':'ok'}"><div class="label">Due This Week</div><div class="amount">${upcoming.length}</div><div class="sub">Within 7 days</div></div>
+    <div class="stat-card ${overdue.length?'alert':'ok'}"><div class="label">Overdue</div><div class="amount">${overdue.length}</div><div class="sub">Past due date</div></div>`;
+  document.getElementById('upcomingCount').textContent=upcoming.length;
+  document.getElementById('upcomingList').innerHTML=upcoming.length?upcoming.map(e=>txItemHTML(e,y,m)).join(''):emptyHTML('No upcoming payments');
+  document.getElementById('overdueCount').textContent=overdue.length;
+  document.getElementById('overdueList').innerHTML=overdue.length?overdue.map(e=>txItemHTML(e,y,m)).join(''):emptyHTML('No overdue 🎉');
+  let filtered=[...mes];
+  if(catF) filtered=filtered.filter(e=>e.category===catF);
+  if(curF) filtered=filtered.filter(e=>e.currency===curF);
+  filtered.sort((a,b)=>a.dueDay-b.dueDay);
+  document.getElementById('monthTxList').innerHTML=filtered.length?filtered.map(e=>txItemHTML(e,y,m)).join(''):emptyHTML('No entries for this month');
+}
+
+function txItemHTML(entry,year,month) {
+  const cat=CAT_CONFIG[entry.category]||CAT_CONFIG.expense;
+  const diff=daysUntil(year,month,entry.dueDay);
+  let dueCls='',dueText=`Due ${dayLabel(year,month,entry.dueDay)}`;
+  if(diff<0){dueCls='overdue';dueText=`Overdue by ${Math.abs(diff)} day${Math.abs(diff)!==1?'s':''}`;}
+  else if(diff<=7){dueCls='soon';dueText=diff===0?'Due today!':`Due in ${diff} day${diff!==1?'s':''}`;}
+  return `<div class="tx-item" onclick="editEntry('${entry.id}')">
+    <span class="tx-dot ${cat.cssClass}"></span>
+    <div class="tx-info">
+      <div class="tx-title">${escHtml(entry.title)}</div>
+      <div class="tx-meta"><span class="badge ${cat.cssClass}" style="font-size:.62rem;padding:2px 5px">${cat.label}</span>${entry.recurring!=='once'?`<span style="margin-left:4px;font-size:.68rem;color:var(--text-muted)">${capitalize(entry.recurring)}</span>`:''}</div>
+    </div>
+    <div class="tx-right">
+      <div class="tx-amount cur-${entry.currency==='AED'?'aed':'inr'}">${fmtShort(entry.amount,entry.currency)}</div>
+      <div class="tx-due ${dueCls}">${dueText}</div>
+    </div>
+  </div>`;
+}
+
+function emptyHTML(msg) { return `<div class="empty-state"><div class="icon">📭</div><p>${msg}</p></div>`; }
+
+/* =====================================================
+   CALENDAR
+   ===================================================== */
+function renderCalendar() {
+  populateYearSelect('calJumpYear',calYear);
+  document.getElementById('calMonthLabel').textContent=MONTHS[calMonth]+' '+calYear;
+  const first=new Date(calYear,calMonth,1).getDay();
+  const days=new Date(calYear,calMonth+1,0).getDate();
+  const today=new Date();
+  const mes=getEntriesForMonth(calYear,calMonth);
+  const dayMap={};
+  mes.forEach(e=>{ const d=parseInt(e.dueDay); if(!dayMap[d]) dayMap[d]=[]; dayMap[d].push(e); });
+  let html='';
+  ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach(d=>{html+=`<div class="cal-day-label">${d}</div>`;});
+  for(let i=0;i<first;i++) html+=`<div class="cal-day other-month"></div>`;
+  for(let d=1;d<=days;d++) {
+    const isToday=d===today.getDate()&&calMonth===today.getMonth()&&calYear===today.getFullYear();
+    const de=dayMap[d]||[];
+    let ev=de.slice(0,2).map(e=>`<div class="cal-event ${CAT_CONFIG[e.category]?.cssClass||'cat-exp'}">${fmtShort(e.amount,e.currency)}</div>`).join('');
+    if(de.length>2) ev+=`<div class="cal-more">+${de.length-2} more</div>`;
+    html+=`<div class="cal-day${isToday?' today':''}" onclick="showDayModal(${d})"><div class="cal-day-num">${d}</div>${ev}</div>`;
+  }
+  const rem=7-((first+days)%7); if(rem<7) for(let i=0;i<rem;i++) html+=`<div class="cal-day other-month"></div>`;
+  document.getElementById('calGrid').innerHTML=html;
+}
+
+function showDayModal(day) {
+  const e4d=getEntriesForMonth(calYear,calMonth).filter(e=>parseInt(e.dueDay)===day);
+  document.getElementById('dayModalTitle').textContent=`Entries — ${day} ${SHORT_MONTHS[calMonth]} ${calYear}`;
+  document.getElementById('dayModalContent').innerHTML=e4d.length?e4d.map(e=>txItemHTML(e,calYear,calMonth)).join(''):emptyHTML('No entries for this day');
+  document.getElementById('dayModal').classList.add('open');
+}
+function closeDayModal() { document.getElementById('dayModal').classList.remove('open'); }
+
+/* =====================================================
+   PAYMENTS
+   ===================================================== */
+function setPayTab(tab,el) {
+  currentPayTab=tab;
+  document.querySelectorAll('#page-payments .tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  renderPayments();
+}
+function renderPayments() {
+  const kw=(document.getElementById('paySearchInput').value||'').toLowerCase();
+  const cur=document.getElementById('payCurFilter').value;
+  let f=[...entries];
+  if(currentPayTab!=='all') f=f.filter(e=>e.category===currentPayTab);
+  if(cur) f=f.filter(e=>e.currency===cur);
+  if(kw) f=f.filter(e=>e.title.toLowerCase().includes(kw)||(e.notes||'').toLowerCase().includes(kw));
+  f.sort((a,b)=>a.dueDay-b.dueDay);
+  const el=document.getElementById('paymentsList');
+  if(!f.length){el.innerHTML=emptyHTML('No payments found');return;}
+  el.innerHTML=f.map(e=>{
+    const cat=CAT_CONFIG[e.category]||CAT_CONFIG.expense;
+    return `<div class="tx-item" onclick="editEntry('${e.id}')">
+      <span class="tx-dot ${cat.cssClass}"></span>
+      <div class="tx-info">
+        <div class="tx-title">${escHtml(e.title)}</div>
+        <div class="tx-meta"><span class="badge ${cat.cssClass}" style="font-size:.62rem;padding:2px 5px">${cat.label}</span><span style="margin-left:6px;font-size:.7rem;color:var(--text-muted)">Day ${e.dueDay} · ${capitalize(e.recurring)}</span>${e.notes?`<span style="margin-left:6px;font-size:.7rem;color:var(--text-muted)">— ${escHtml(e.notes)}</span>`:''}</div>
+      </div>
+      <div class="tx-right"><div class="tx-amount cur-${e.currency==='AED'?'aed':'inr'}">${fmtAmount(e.amount,e.currency)}</div><div class="tx-due">${e.startDate} ${e.endDate?'→ '+e.endDate:'→ ongoing'}</div></div>
+    </div>`;
+  }).join('');
+}
+
+/* =====================================================
+   SAVINGS
+   ===================================================== */
+function renderSavings() {
+  const sv=entries.filter(e=>e.category==='savings');
+  let tt=0,ts=0; sv.forEach(e=>{tt+=parseFloat(e.goalTarget)||0;ts+=parseFloat(e.goalSaved)||0;});
+  document.getElementById('savingsSummary').innerHTML=`
+    <div class="stat-card ok"><div class="label">Total Saved</div><div class="amount" style="font-size:1.2rem">${fmtShort(ts,'INR')}</div></div>
+    <div class="stat-card"><div class="label">Total Target</div><div class="amount" style="font-size:1.2rem;color:var(--c-rd)">${fmtShort(tt,'INR')}</div></div>`;
+  if(!sv.length){document.getElementById('savingsList').innerHTML=`<div class="card">${emptyHTML('No savings goals yet.')}</div>`;return;}
+  document.getElementById('savingsList').innerHTML=sv.map(e=>{
+    const tgt=parseFloat(e.goalTarget)||0,sav=parseFloat(e.goalSaved)||0;
+    const pct=tgt>0?Math.min(100,Math.round((sav/tgt)*100)):0;
+    return `<div class="card mt-8" onclick="editEntry('${e.id}')" style="cursor:pointer">
+      <div class="flex items-center justify-between mb-8">
+        <div><div class="card-title">${escHtml(e.title)}</div><div class="card-subtitle">${capitalize(e.recurring)} · Day ${e.dueDay}</div></div>
+        <div style="text-align:right"><div class="tx-amount cur-inr">${fmtShort(sav,e.currency)} / ${fmtShort(tgt,e.currency)}</div><div class="text-sm text-muted mt-4">${pct}% achieved</div></div>
+      </div>
+      <div class="progress-wrap"><div class="progress-bar" style="width:${pct}%;background:var(--c-sav)"></div></div>
+      ${e.notes?`<div class="text-sm text-muted mt-8">${escHtml(e.notes)}</div>`:''}
+    </div>`;
+  }).join('');
+}
+
+/* =====================================================
+   REPORTS
+   ===================================================== */
+function setReportTab(tab,el) {
+  currentReportTab=tab;
+  document.querySelectorAll('#page-reports .tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  renderReports();
+}
+function renderReports() {
+  const c=document.getElementById('reportContent'), y=currentViewYear;
+  if(currentReportTab==='monthly') {
+    let rows='';
+    for(let m=0;m<12;m++){
+      const mes=getEntriesForMonth(y,m);let a=0,n=0;
+      mes.forEach(e=>{if(e.currency==='AED')a+=parseFloat(e.amount)||0;else n+=parseFloat(e.amount)||0;});
+      rows+=`<tr style="cursor:pointer" onclick="currentViewMonth=${m};navigate('dashboard')">
+        <td style="padding:8px 12px;font-weight:600">${SHORT_MONTHS[m]}</td>
+        <td style="padding:8px 12px;font-family:var(--font-mono);color:var(--c-aed)">${fmtShort(a,'AED')}</td>
+        <td style="padding:8px 12px;font-family:var(--font-mono);color:var(--c-inr)">${fmtShort(n,'INR')}</td>
+        <td style="padding:8px 12px;color:var(--text-secondary)">${mes.length} entries</td></tr>`;
+    }
+    c.innerHTML=`<div class="card"><div class="card-header"><div class="card-title">Monthly Report – ${y}</div></div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr style="border-bottom:2px solid var(--border)"><th style="padding:8px 12px;text-align:left;font-size:.75rem;color:var(--text-muted)">Month</th><th style="padding:8px 12px;text-align:left;font-size:.75rem;color:var(--text-muted)">AED</th><th style="padding:8px 12px;text-align:left;font-size:.75rem;color:var(--text-muted)">INR</th><th style="padding:8px 12px;text-align:left;font-size:.75rem;color:var(--text-muted)">Count</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+  } else if(currentReportTab==='yearly') {
+    const yrs=[...new Set(entries.map(e=>e.startDate.split('-')[0]))].sort();
+    let html='';
+    yrs.forEach(yr=>{let a=0,n=0,cnt=0;for(let m=0;m<12;m++) getEntriesForMonth(parseInt(yr),m).forEach(e=>{if(e.currency==='AED')a+=parseFloat(e.amount)||0;else n+=parseFloat(e.amount)||0;cnt++;});
+      html+=`<div class="stat-card" style="margin-bottom:10px"><div class="label" style="font-size:.85rem;font-weight:800">${yr}</div><div class="flex gap-12 mt-8"><span style="color:var(--c-aed);font-weight:700;font-family:var(--font-mono)">${fmtShort(a,'AED')}</span><span style="color:var(--c-inr);font-weight:700;font-family:var(--font-mono)">${fmtShort(n,'INR')}</span></div><div class="sub">${cnt} entries</div></div>`;
+    });
+    c.innerHTML=`<div class="card"><div class="card-title mb-16">Yearly Overview</div>${html||emptyHTML('No data')}</div>`;
+  } else if(currentReportTab==='category') {
+    let html='';
+    Object.entries(CAT_CONFIG).forEach(([key,cfg])=>{
+      const ces=entries.filter(e=>e.category===key);let a=0,n=0;
+      for(let m=0;m<12;m++) getEntriesForMonth(y,m).filter(e=>e.category===key).forEach(e=>{if(e.currency==='AED')a+=parseFloat(e.amount)||0;else n+=parseFloat(e.amount)||0;});
+      html+=`<div class="report-bar-group"><div class="report-bar-label"><span><span class="badge ${cfg.cssClass}">${cfg.label}</span><span style="font-size:.72rem;color:var(--text-muted);margin-left:4px">${ces.length} entries</span></span><span style="font-family:var(--font-mono);font-size:.8rem">${a?`<span style="color:var(--c-aed)">${fmtShort(a,'AED')}</span>`:''} ${a&&n?'+':''} ${n?`<span style="color:var(--c-inr)">${fmtShort(n,'INR')}</span>`:''}</span></div><div class="progress-wrap"><div class="progress-bar" style="width:${Math.min(100,(a+n/23)/50)}%;background:${cfg.cssClass==='cat-emi'?'var(--c-emi)':cfg.cssClass==='cat-rd'?'var(--c-rd)':cfg.cssClass==='cat-sav'?'var(--c-sav)':'var(--c-exp)'}"></div></div></div>`;
+    });
+    c.innerHTML=`<div class="card"><div class="card-title mb-16">Category Breakdown – ${y}</div>${html}</div>`;
+  } else {
+    let a=0,n=0;
+    for(let m=0;m<12;m++) getEntriesForMonth(y,m).forEach(e=>{if(e.currency==='AED')a+=parseFloat(e.amount)||0;else n+=parseFloat(e.amount)||0;});
+    const tot=a+n/23||1;
+    c.innerHTML=`<div class="card"><div class="card-title mb-16">Currency Split – ${y}</div>
+      <div class="report-bar-group"><div class="report-bar-label"><span style="font-weight:700;color:var(--c-aed)">🇦🇪 AED</span><span style="font-family:var(--font-mono)">${fmtShort(a,'AED')}</span></div><div class="progress-wrap"><div class="progress-bar" style="width:${Math.min(100,(a/tot)*100)}%;background:var(--c-aed)"></div></div></div>
+      <div class="report-bar-group mt-16"><div class="report-bar-label"><span style="font-weight:700;color:var(--c-inr)">🇮🇳 INR</span><span style="font-family:var(--font-mono)">${fmtShort(n,'INR')}</span></div><div class="progress-wrap"><div class="progress-bar" style="width:${Math.min(100,((n/23)/tot)*100)}%;background:var(--c-inr)"></div></div></div>
+      <div class="mt-16 text-sm text-muted">Bar widths are approximate (1 AED ≈ 23 INR).</div></div>`;
+  }
+}
+
+/* =====================================================
+   SEARCH
+   ===================================================== */
+function runSearch() {
+  const kw=(document.getElementById('searchKeyword').value||'').toLowerCase();
+  const cat=document.getElementById('searchCat').value;
+  const cur=document.getElementById('searchCur').value;
+  const rec=document.getElementById('searchRecur').value;
+  let r=[...entries];
+  if(kw) r=r.filter(e=>e.title.toLowerCase().includes(kw)||(e.notes||'').toLowerCase().includes(kw));
+  if(cat) r=r.filter(e=>e.category===cat);
+  if(cur) r=r.filter(e=>e.currency===cur);
+  if(rec) r=r.filter(e=>e.recurring===rec);
+  const el=document.getElementById('searchResults');
+  el.innerHTML=r.length?r.map(e=>txItemHTML(e,currentViewYear,currentViewMonth)).join(''):emptyHTML('No results');
+}
+
+/* =====================================================
+   BACKUP PAGE
+   ===================================================== */
+function renderBackup() {
+  const raw=localStorage.getItem(STORAGE_KEY)||'[]';
+  const sz=new Blob([raw]).size;
+  document.getElementById('storageInfo').innerHTML=`<b>Entries:</b> ${entries.length} &nbsp;|&nbsp; <b>Storage:</b> ${(sz/1024).toFixed(2)} KB &nbsp;|&nbsp; <b>Last save:</b> ${new Date().toLocaleString()}`;
+}
+function exportData() {
+  const blob=new Blob([JSON.stringify({version:1,exported:new Date().toISOString(),entries},null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=`financial-planner-backup-${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  showToast('Backup downloaded!','success');
+}
+function importData(event) {
+  const file=event.target.files[0]; if(!file) return;
+  const r=new FileReader();
+  r.onload=e=>{
+    try {
+      const d=JSON.parse(e.target.result);
+      const imp=d.entries||d; if(!Array.isArray(imp)) throw 0;
+      if(!confirm(`Import ${imp.length} entries? This replaces current data.`)) return;
+      entries=imp; saveData();
+      showToast(`Imported ${imp.length} entries!`,'success');
+      renderBackup();
+    } catch(err){ showToast('Invalid JSON file!','error'); }
+  };
+  r.readAsText(file);
+  event.target.value='';
+}
+function clearAllData() {
+  if(!confirm('Delete ALL data permanently?')) return;
+  entries=[]; saveData();
+  showToast('All data cleared.','error');
+  renderBackup();
+}
+
+/* =====================================================
+   ADD/EDIT MODAL
+   ===================================================== */
+function openAddModal() {
+  document.getElementById('editId').value='';
+  document.getElementById('modalTitle').textContent='Add Entry';
+  document.getElementById('deleteBtnModal').style.display='none';
+  document.getElementById('fTitle').value='';
+  document.getElementById('fCat').value='emi';
+  document.getElementById('fAmount').value='';
+  document.getElementById('fCurrency').value='AED';
+  document.getElementById('fDueDay').value='';
+  document.getElementById('fStartDate').value=`${currentViewYear}-${String(currentViewMonth+1).padStart(2,'0')}`;
+  document.getElementById('fEndDate').value='';
+  document.getElementById('fRecurring').value='monthly';
+  document.getElementById('fNotes').value='';
+  document.getElementById('fGoalTarget').value='';
+  document.getElementById('fGoalSaved').value='';
+  toggleSavingsFields();
+  document.getElementById('entryModal').classList.add('open');
+  setTimeout(()=>document.getElementById('fTitle').focus(),100);
+}
+function editEntry(id) {
+  const e=entries.find(x=>x.id===id); if(!e) return;
+  document.getElementById('editId').value=id;
+  document.getElementById('modalTitle').textContent='Edit Entry';
+  document.getElementById('deleteBtnModal').style.display='';
+  document.getElementById('fTitle').value=e.title;
+  document.getElementById('fCat').value=e.category;
+  document.getElementById('fAmount').value=e.amount;
+  document.getElementById('fCurrency').value=e.currency;
+  document.getElementById('fDueDay').value=e.dueDay;
+  document.getElementById('fStartDate').value=e.startDate;
+  document.getElementById('fEndDate').value=e.endDate||'';
+  document.getElementById('fRecurring').value=e.recurring;
+  document.getElementById('fNotes').value=e.notes||'';
+  document.getElementById('fGoalTarget').value=e.goalTarget||'';
+  document.getElementById('fGoalSaved').value=e.goalSaved||'';
+  toggleSavingsFields();
+  document.getElementById('entryModal').classList.add('open');
+}
+function closeModal() { document.getElementById('entryModal').classList.remove('open'); }
+function toggleSavingsFields() {
+  document.getElementById('savingsFields').style.display=document.getElementById('fCat').value==='savings'?'':'none';
+}
+document.getElementById('fCat').addEventListener('change',toggleSavingsFields);
+
+function saveEntry() {
+  const title=document.getElementById('fTitle').value.trim();
+  const amount=parseFloat(document.getElementById('fAmount').value);
+  const dueDay=parseInt(document.getElementById('fDueDay').value);
+  if(!title){showToast('Please enter a title','error');return;}
+  if(!amount||amount<=0){showToast('Please enter a valid amount','error');return;}
+  if(!dueDay||dueDay<1||dueDay>31){showToast('Due day must be 1–31','error');return;}
+  const id=document.getElementById('editId').value;
+  const entry={
+    id:id||uid(), title,
+    category:document.getElementById('fCat').value,
+    amount, currency:document.getElementById('fCurrency').value,
+    dueDay, startDate:document.getElementById('fStartDate').value,
+    endDate:document.getElementById('fEndDate').value||'',
+    recurring:document.getElementById('fRecurring').value,
+    notes:document.getElementById('fNotes').value.trim(),
+    goalTarget:parseFloat(document.getElementById('fGoalTarget').value)||0,
+    goalSaved:parseFloat(document.getElementById('fGoalSaved').value)||0,
+    createdAt:id?(entries.find(e=>e.id===id)?.createdAt||new Date().toISOString()):new Date().toISOString()
+  };
+  if(id){const idx=entries.findIndex(e=>e.id===id);if(idx!==-1)entries[idx]=entry;}
+  else entries.unshift(entry);
+  saveData();
+  closeModal();
+  showToast(id?'Entry updated!':'Entry added!','success');
+  // Auto-sync to Drive if connected
+  if(driveAccessToken) driveSyncNow(true);
+  refreshCurrentPage();
+}
+function deleteEntry() {
+  const id=document.getElementById('editId').value; if(!id) return;
+  if(!confirm('Delete this entry?')) return;
+  entries=entries.filter(e=>e.id!==id);
+  saveData(); closeModal();
+  showToast('Entry deleted.','success');
+  if(driveAccessToken) driveSyncNow(true);
+  refreshCurrentPage();
+}
+function refreshCurrentPage() {
+  const a=document.querySelector('.nav-item.active'); if(a) navigate(a.dataset.page);
+}
+
+/* =====================================================
+   TOAST
+   ===================================================== */
+function showToast(msg,type='') {
+  const el=document.createElement('div');
+  el.className=`toast ${type}`; el.textContent=msg;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(()=>el.style.opacity='0',2800);
+  setTimeout(()=>el.remove(),3100);
+}
+
+/* Modal backdrop close */
+document.getElementById('entryModal').addEventListener('click',function(e){if(e.target===this)closeModal();});
+document.getElementById('dayModal').addEventListener('click',function(e){if(e.target===this)closeDayModal();});
+document.getElementById('driveSetupModal').addEventListener('click',function(e){if(e.target===this)closeDriveSetupModal();});
+
+/* =====================================================
+   ============================================================
+   GOOGLE DRIVE SYNC MODULE
+   Uses Google Identity Services (GIS) token model +
+   Google Drive REST API v3 — no backend, no server required.
+   ============================================================
+   ===================================================== */
+
+/**
+ * Initialize Google Identity Services token client.
+ * Called once after GSI script loads.
+ */
+function initGIS() {
+  if(!driveClientId) return;
+  try {
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: driveClientId,
+      scope: 'https://www.googleapis.com/auth/drive.file',
+      callback: (tokenResponse) => {
+        if(tokenResponse.error) {
+          showToast('Google sign-in failed: ' + tokenResponse.error, 'error');
+          updateDriveUI('error');
+          return;
+        }
+        driveAccessToken = tokenResponse.access_token;
+        localStorage.setItem(DRIVE_TOKEN_KEY, driveAccessToken);
+        // Fetch user info
+        fetchGoogleUserInfo().then(()=>{
+          updateDriveUI('connected');
+          showToast('Connected to Google Drive!', 'success');
+          // Try to find existing file or create new
+          driveFindOrCreateFile().then(()=>{
+            driveLoadFromDrive(true); // load latest on connect
+          });
+          renderSyncPage();
+        });
+      }
+    });
+  } catch(e) {
+    console.warn('GIS init failed:', e);
+  }
+}
+
+async function fetchGoogleUserInfo() {
+  try {
+    const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { 'Authorization': 'Bearer ' + driveAccessToken }
+    });
+    const d = await r.json();
+    driveUser = { name: d.name, email: d.email, picture: d.picture };
+    localStorage.setItem(DRIVE_USER_KEY, JSON.stringify(driveUser));
+  } catch(e) { driveUser = null; }
+}
+
+/** Trigger OAuth popup */
+function driveSignIn() {
+  if(!driveClientId) {
+    showToast('Please save your Client ID first', 'error');
+    return;
+  }
+  if(!tokenClient) { initGIS(); }
+  if(!tokenClient) { showToast('Google API not loaded yet, please wait…', 'error'); return; }
+  tokenClient.requestAccessToken({ prompt: 'consent' });
+}
+
+function driveSignOut() {
+  if(driveAccessToken) {
+    try { google.accounts.oauth2.revoke(driveAccessToken); } catch(e){}
+  }
+  driveAccessToken = null; driveFileId = null; driveUser = null;
+  localStorage.removeItem(DRIVE_TOKEN_KEY);
+  localStorage.removeItem(DRIVE_FILE_KEY);
+  localStorage.removeItem(DRIVE_USER_KEY);
+  localStorage.removeItem(DRIVE_SYNC_KEY);
+  updateDriveUI('disconnected');
+  showToast('Signed out from Google Drive', '');
+  renderSyncPage();
+}
+
+/** Save Client ID and initialise GIS */
+function saveDriveClientId() {
+  const val = document.getElementById('clientIdInput').value.trim();
+  if(!val || !val.includes('.apps.googleusercontent.com')) {
+    showToast('Please enter a valid Client ID (ends in .apps.googleusercontent.com)', 'error');
+    return;
+  }
+  driveClientId = val;
+  localStorage.setItem(DRIVE_CLIENT_KEY, driveClientId);
+  initGIS();
+  showToast('Client ID saved! Click "Sign in with Google"', 'success');
+}
+
+function showClientIdHelp() {
+  document.getElementById('clientIdHelpModal').classList.add('open');
+}
+
+function closeDriveSetupModal() {
+  document.getElementById('driveSetupModal').classList.remove('open');
+}
+
+/* ---- Drive REST API helpers ---- */
+
+/** Search for existing backup file in Drive */
+async function driveFindFile() {
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files?q=name='${DRIVE_FILENAME}'+and+trashed=false&spaces=drive&fields=files(id,name,modifiedTime)`,
+    { headers: { 'Authorization': 'Bearer ' + driveAccessToken } }
+  );
+  const data = await res.json();
+  if(data.files && data.files.length > 0) {
+    driveFileId = data.files[0].id;
+    localStorage.setItem(DRIVE_FILE_KEY, driveFileId);
+    return driveFileId;
+  }
+  return null;
+}
+
+/** Create a new blank file in Drive */
+async function driveCreateFile() {
+  const meta = { name: DRIVE_FILENAME, mimeType: 'application/json' };
+  const res = await fetch('https://www.googleapis.com/drive/v3/files?fields=id', {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + driveAccessToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify(meta)
+  });
+  const data = await res.json();
+  driveFileId = data.id;
+  localStorage.setItem(DRIVE_FILE_KEY, driveFileId);
+  return driveFileId;
+}
+
+async function driveFindOrCreateFile() {
+  const existing = await driveFindFile();
+  if(!existing) await driveCreateFile();
+}
+
+/** Upload entries JSON to Drive (update existing file) */
+async function driveUpload() {
+  if(!driveAccessToken || !driveFileId) return false;
+  const payload = JSON.stringify({ version: 2, savedAt: new Date().toISOString(), entries }, null, 2);
+  const res = await fetch(
+    `https://www.googleapis.com/upload/drive/v3/files/${driveFileId}?uploadType=media`,
+    {
+      method: 'PATCH',
+      headers: { 'Authorization': 'Bearer ' + driveAccessToken, 'Content-Type': 'application/json' },
+      body: payload
+    }
+  );
+  return res.ok;
+}
+
+/** Download entries JSON from Drive */
+async function driveDownload() {
+  if(!driveAccessToken || !driveFileId) return null;
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${driveFileId}?alt=media`,
+    { headers: { 'Authorization': 'Bearer ' + driveAccessToken } }
+  );
+  if(!res.ok) return null;
+  return await res.json();
+}
+
+/* ---- Public sync actions ---- */
+
+/** Sync local data → Drive */
+async function driveSyncNow(silent = false) {
+  if(!driveAccessToken) { if(!silent) showToast('Not connected to Google Drive', 'error'); return; }
+  if(!driveFileId) await driveFindOrCreateFile();
+  updateDriveUI('syncing');
+  try {
+    const ok = await driveUpload();
+    if(ok) {
+      const now = new Date().toLocaleTimeString();
+      localStorage.setItem(DRIVE_SYNC_KEY, new Date().toISOString());
+      updateDriveUI('connected');
+      if(!silent) showToast('Saved to Google Drive ✓', 'success');
+      document.getElementById('driveBarSub').textContent = 'Last synced: ' + now;
+    } else {
+      updateDriveUI('error');
+      if(!silent) showToast('Drive sync failed. Token may have expired.', 'error');
+    }
+  } catch(e) {
+    updateDriveUI('error');
+    if(!silent) showToast('Drive sync error: ' + e.message, 'error');
+  }
+}
+
+/** Load data from Drive → local */
+async function driveLoadFromDrive(silent = false) {
+  if(!driveAccessToken) { if(!silent) showToast('Not connected to Google Drive', 'error'); return; }
+  if(!driveFileId) await driveFindOrCreateFile();
+  updateDriveUI('syncing');
+  try {
+    const data = await driveDownload();
+    if(data && Array.isArray(data.entries)) {
+      if(!silent && !confirm(`Load ${data.entries.length} entries from Google Drive? This will replace your local data.`)) {
+        updateDriveUI('connected'); return;
+      }
+      entries = data.entries;
+      saveData();
+      const now = new Date().toLocaleTimeString();
+      localStorage.setItem(DRIVE_SYNC_KEY, new Date().toISOString());
+      updateDriveUI('connected');
+      document.getElementById('driveBarSub').textContent = 'Loaded from Drive: ' + now;
+      if(!silent) showToast(`Loaded ${entries.length} entries from Drive ✓`, 'success');
+      refreshCurrentPage();
+    } else if(data) {
+      // File exists but is empty or first time — upload local data
+      await driveSyncNow(true);
+      updateDriveUI('connected');
+    } else {
+      updateDriveUI('error');
+      if(!silent) showToast('Could not read Drive file.', 'error');
+    }
+  } catch(e) {
+    updateDriveUI('error');
+    if(!silent) showToast('Drive load error: ' + e.message, 'error');
+  }
+}
+
+/* ---- Drive UI updates ---- */
+
+function updateDriveUI(state) {
+  // Drive bar (top of pages)
+  const bar = document.getElementById('driveBar');
+  const barDot = document.getElementById('driveBarDot');
+  const barLabel = document.getElementById('driveBarLabel');
+  const barSub = document.getElementById('driveBarSub');
+  const syncBtn = document.getElementById('driveSyncBtn');
+
+  // Sidebar dot
+  const sideDot = document.getElementById('sidebarDot');
+  const sideLabel = document.getElementById('sidebarDriveLabel');
+
+  if(state === 'connected') {
+    bar.style.display = 'flex';
+    syncBtn.style.display = '';
+    barDot.className = 'drive-dot connected';
+    barLabel.textContent = driveUser ? `Connected · ${driveUser.email}` : 'Connected to Google Drive';
+    sideDot.className = 'drive-dot connected';
+    sideLabel.textContent = 'Drive: Connected';
+  } else if(state === 'syncing') {
+    barDot.className = 'drive-dot syncing';
+    barLabel.textContent = 'Syncing…';
+    sideDot.className = 'drive-dot syncing';
+    sideLabel.textContent = 'Drive: Syncing…';
+  } else if(state === 'error') {
+    barDot.className = 'drive-dot error';
+    barLabel.textContent = 'Sync error — token may have expired';
+    sideDot.className = 'drive-dot error';
+    sideLabel.textContent = 'Drive: Error';
+  } else {
+    // disconnected
+    bar.style.display = 'none';
+    syncBtn.style.display = 'none';
+    sideDot.className = 'drive-dot';
+    sideLabel.textContent = 'Drive: Not connected';
+  }
+}
+
+/* ---- Sync page renderer ---- */
+function renderSyncPage() {
+  const el = document.getElementById('syncPageContent');
+  const lastSync = localStorage.getItem(DRIVE_SYNC_KEY);
+  const lastSyncStr = lastSync ? new Date(lastSync).toLocaleString() : 'Never';
+
+  if(!driveClientId) {
+    // Step 1: Need Client ID
+    el.innerHTML = `
+      <div class="setup-card">
+        <div class="icon">☁️</div>
+        <h2>Sync Across All Your Devices</h2>
+        <p>Connect Google Drive to automatically save your financial data in the cloud. Access the same data from your phone, tablet, and computer — for free.</p>
+        <ul class="step-list">
+          <li><span class="step-num">1</span>Get a free Google OAuth Client ID from Google Cloud Console</li>
+          <li><span class="step-num">2</span>Paste it below and click Connect</li>
+          <li><span class="step-num">3</span>Sign in with your Google account</li>
+          <li><span class="step-num">4</span>Your data syncs automatically every time you add or edit an entry</li>
+        </ul>
+        <button class="btn btn-primary" onclick="document.getElementById('driveSetupModal').classList.add('open')" style="margin:0 auto">
+          🔗 Set Up Google Drive Sync
+        </button>
+        <p style="font-size:.72rem;color:var(--text-muted);margin-top:12px">
+          <a href="#" onclick="showClientIdHelp();return false" style="color:var(--accent)">How to get a Client ID (free, 5 min setup)</a>
+        </p>
+      </div>`;
+  } else if(!driveAccessToken) {
+    // Step 2: Have Client ID, need sign-in
+    el.innerHTML = `
+      <div class="setup-card">
+        <div class="icon">🔑</div>
+        <h2>Sign in to Activate Sync</h2>
+        <p>Your Client ID is saved. Click below to sign in with Google and start syncing.</p>
+        <button class="btn btn-google" onclick="driveSignIn()" style="margin:0 auto;padding:10px 24px;font-size:.88rem">
+          <img src="https://www.google.com/favicon.ico" width="16" height="16" style="border-radius:2px"> &nbsp;Sign in with Google
+        </button>
+        <p style="margin-top:14px"><a href="#" onclick="localStorage.removeItem('${DRIVE_CLIENT_KEY}');driveClientId=null;renderSyncPage();return false" style="color:var(--text-muted);font-size:.72rem">Change Client ID</a></p>
+      </div>`;
+  } else {
+    // Fully connected
+    el.innerHTML = `
+      <div class="card mb-16" style="border-color:var(--c-sav);border-width:1.5px">
+        <div class="flex items-center gap-12 mb-16">
+          ${driveUser?.picture ? `<img src="${driveUser.picture}" width="40" height="40" style="border-radius:50%;flex-shrink:0">` : '<span style="font-size:2rem">✅</span>'}
+          <div>
+            <div class="card-title" style="color:var(--c-sav)">✓ Google Drive Connected</div>
+            <div class="card-subtitle">${driveUser?.email || 'Signed in'}</div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="stat-card ok"><div class="label">Last Synced</div><div class="amount" style="font-size:.95rem">${lastSyncStr}</div></div>
+          <div class="stat-card"><div class="label">Entries in Sync</div><div class="amount" style="font-size:1.2rem;color:var(--accent)">${entries.length}</div></div>
+        </div>
+        <div class="flex gap-8 mt-16 flex-wrap">
+          <button class="btn btn-primary" onclick="driveSyncNow()">☁️ Save to Drive Now</button>
+          <button class="btn btn-secondary" onclick="driveLoadFromDrive()">📥 Load from Drive</button>
+          <button class="btn btn-danger" onclick="driveSignOut()">Sign Out</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title mb-16">ℹ️ How Sync Works</div>
+        <ul style="padding-left:18px;line-height:2;font-size:.83rem;color:var(--text-secondary)">
+          <li>Your data is saved as <code style="background:var(--border-soft);padding:1px 5px;border-radius:3px">finance-planner-data.json</code> in your Google Drive</li>
+          <li>Data syncs automatically every time you add, edit, or delete an entry</li>
+          <li>Use <strong>Load from Drive</strong> on a new device to pull the latest data</li>
+          <li>You can see and download the file directly in Google Drive anytime</li>
+          <li>Only this app can access that specific file — no other Drive files are touched</li>
+        </ul>
+      </div>`;
+  }
+}
+
+/* =====================================================
+   SEED DATA
+   ===================================================== */
+function seedDemoData() {
+  const now=new Date();
+  const ym=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+  const ly=`${now.getFullYear()-1}-${String(now.getMonth()+1).padStart(2,'0')}`;
+  entries=[
+    {id:uid(),title:'Car EMI – Toyota Corolla',category:'emi',amount:1450,currency:'AED',dueDay:5,startDate:ly,endDate:'',recurring:'monthly',notes:'Emirates NBD auto loan',goalTarget:0,goalSaved:0,createdAt:new Date().toISOString()},
+    {id:uid(),title:'Home Loan EMI – HDFC',category:'emi',amount:28000,currency:'INR',dueDay:10,startDate:ly,endDate:'',recurring:'monthly',notes:'HDFC Bank Mumbai',goalTarget:0,goalSaved:0,createdAt:new Date().toISOString()},
+    {id:uid(),title:'SBI Recurring Deposit',category:'rd',amount:10000,currency:'INR',dueDay:1,startDate:ym,endDate:'',recurring:'monthly',notes:'SBI Savings – 5 year RD',goalTarget:0,goalSaved:0,createdAt:new Date().toISOString()},
+    {id:uid(),title:'LIC Premium – Jeevan Anand',category:'rd',amount:15000,currency:'INR',dueDay:15,startDate:ym,endDate:'',recurring:'quarterly',notes:'LIC Policy No. 12345678',goalTarget:0,goalSaved:0,createdAt:new Date().toISOString()},
+    {id:uid(),title:'Emergency Fund',category:'savings',amount:2000,currency:'AED',dueDay:28,startDate:ym,endDate:'',recurring:'monthly',notes:'Target 6 months expenses',goalTarget:30000,goalSaved:8000,createdAt:new Date().toISOString()},
+    {id:uid(),title:'Kids Education Fund',category:'savings',amount:5000,currency:'INR',dueDay:5,startDate:ym,endDate:'',recurring:'monthly',notes:'PPF + Mutual Fund',goalTarget:500000,goalSaved:75000,createdAt:new Date().toISOString()},
+    {id:uid(),title:'Internet – Etisalat',category:'expense',amount:270,currency:'AED',dueDay:20,startDate:ym,endDate:'',recurring:'monthly',notes:'500 Mbps plan',goalTarget:0,goalSaved:0,createdAt:new Date().toISOString()},
+    {id:uid(),title:'India Electricity Bill',category:'expense',amount:3500,currency:'INR',dueDay:18,startDate:ym,endDate:'',recurring:'monthly',notes:'MSEDCL – Pune flat',goalTarget:0,goalSaved:0,createdAt:new Date().toISOString()},
+    {id:uid(),title:'Society Maintenance',category:'expense',amount:4500,currency:'INR',dueDay:7,startDate:ym,endDate:'',recurring:'quarterly',notes:'Pune apartment',goalTarget:0,goalSaved:0,createdAt:new Date().toISOString()},
+  ];
+  saveData();
+}
+
+/* =====================================================
+   INIT
+   ===================================================== */
+function init() {
+  // Theme
+  const theme = localStorage.getItem(THEME_KEY)||'light';
+  document.documentElement.setAttribute('data-theme', theme);
+  document.getElementById('darkToggle').checked = theme==='dark';
+
+  // Drive: restore saved state
+  driveClientId    = localStorage.getItem(DRIVE_CLIENT_KEY) || null;
+  driveAccessToken = localStorage.getItem(DRIVE_TOKEN_KEY)  || null;
+  driveFileId      = localStorage.getItem(DRIVE_FILE_KEY)   || null;
+  try { driveUser = JSON.parse(localStorage.getItem(DRIVE_USER_KEY)); } catch(e){ driveUser=null; }
+
+  // Populate Client ID input if already saved
+  if(driveClientId && document.getElementById('clientIdInput')) {
+    document.getElementById('clientIdInput').value = driveClientId;
+  }
+
+  // Load data
+  loadData();
+  if(!entries.length) seedDemoData();
+
+  // Init GIS if we have a client ID
+  // We wait for GIS script to load before calling initGIS
+  if(driveClientId) {
+    if(typeof google !== 'undefined') { initGIS(); }
+    else {
+      // GIS script not yet loaded — wait for it
+      window.addEventListener('load', ()=>{
+        if(typeof google !== 'undefined') initGIS();
+      });
+    }
+  }
+
+  // Update Drive UI
+  if(driveAccessToken) {
+    updateDriveUI('connected');
+    const lastSync = localStorage.getItem(DRIVE_SYNC_KEY);
+    if(lastSync) document.getElementById('driveBarSub').textContent = 'Last synced: ' + new Date(lastSync).toLocaleTimeString();
+  } else {
+    updateDriveUI('disconnected');
+  }
+
+  // Render
+  renderDashboard();
+}
+
+init();
+</script>
+</body>
+</html>
